@@ -10,7 +10,7 @@
 // bump it means returning users keep silently using a stale cached copy.
 // =========================================================================
 
-const CACHE_VERSION = 'v9';
+const CACHE_VERSION = 'v10';
 const CACHE_NAME = `cattle-claim-fastapi-${CACHE_VERSION}`;
 
 // ---- App shell: the local files this app is built from ----
@@ -30,9 +30,7 @@ const CDN_ASSETS = [
 ];
 
 // ---- All trained ONNX models ----
-const MODEL_ASSETS = [
-  './models/n_960_fp16.onnx'
-];
+const MODEL_ASSETS = [];
 
 // ---- All reference/example photos ----
 const REFERENCE_PHOTO_ASSETS = [

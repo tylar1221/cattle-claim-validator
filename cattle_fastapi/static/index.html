@@ -748,16 +748,13 @@ function requiredSteps(){ return activeStepList().filter(s => s.required); }
 // =========================================================================
 
 // ---- COCO general "cow present" pre-filter (works for both domains) ----
-const COCO_MODEL_CONFIG = {
-  url: "./models/n_960_fp16.onnx",
-  inputSize: 960,
-  targetClassId: 0,
-  targetClassName: "cattle",
-  confThreshold: 0.4,
-  iouThreshold: 0.45,
-  minAreaFraction: 0.12
+// ---- Server-side cow presence detector ----
+// The model now runs on EC2, not in the mobile browser.
+const COW_SERVER_CONFIG = {
+  enabled: true,
+  maxFrameDimension: 1280,
+  jpegQuality: 0.78
 };
-
 // ---- Dedicated, purpose-trained models. ----
 // ⚠️ PLACEHOLDER URLS: none of these 5 files are hosted yet. Upload each
 // .onnx to your GitHub "cattle" repo, then paste the raw.githubusercontent.com
@@ -3535,7 +3532,24 @@ if(
       return;
     }
 }
+// Verify the exact captured frame using the EC2 cow detector.
+if (step.id === 'flank' || step.id === 'flank_live') {
+  const cowCheck = await verifyCapturedCowPresence(canvas);
 
+  // Stop if the user has moved to another capture step.
+  if (captureKey(currentStep()) !== key) return;
+
+  if (!cowCheck.ok) {
+    await showAppAlert(cowCheck.reason);
+    showLive();
+    return;
+  }
+
+  console.log(
+    'Captured cow verified by EC2. Confidence:',
+    cowCheck.confidence
+  );
+}
   // Pixel-Size Normalization -- see NORMALIZE_CONFIG's honesty note
   // above. Only applies to steps with a matched bounding box from a
   // dedicated model (lastMatchedBox is null for freeform/video/geotag
@@ -4447,6 +4461,60 @@ async function verifyCapturedFrameStillMatches(step, cfg, canvas){
   }
 }
 
+// Server-side verification of the exact captured frame.
+// Used only for Dead Flank and Live Flank.
+async function verifyCapturedCowPresence(canvas) {
+  try {
+    const blob = await new Promise(resolve => {
+      canvas.toBlob(resolve, 'image/jpeg', 0.90);
+    });
+
+    if (!blob) {
+      return {
+        ok: false,
+        reason: 'Could not prepare the captured image. Please try again.'
+      };
+    }
+
+    const formData = new FormData();
+    formData.append('image', blob, 'captured_cow.jpg');
+
+    const response = await fetchWithTimeoutPost_(
+      '/api/detection/cow',
+      formData,
+      15000
+    );
+
+    if (response.status === 401) {
+      window.location.href = './login.html';
+      return { ok: false, reason: 'Your session has expired. Please log in again.' };
+    }
+
+    if (!response.ok) {
+      throw new Error(`Detection API returned HTTP ${response.status}`);
+    }
+
+    const result = await response.json();
+
+    if (result.detected) {
+      return { ok: true, confidence: result.confidence };
+    }
+
+    return {
+      ok: false,
+      reason: 'No cattle detected in the captured photo. Please position the cow properly and try again.'
+    };
+
+  } catch (error) {
+    console.error('Captured cow verification failed:', error);
+
+    return {
+      ok: false,
+      reason: 'Cattle verification server is unavailable. Please try again.'
+    };
+  }
+}
+
 // Shared by analyzeCattlePartFrame's occupancy/edge checks below --
 // [x1,y1,x2,y2] is in ORIGINAL video pixel coordinates (already
 // un-letterboxed by decodeYoloOutput), so this compares directly against
@@ -4730,7 +4798,7 @@ async function analyzeTickInner(){
   // ONLY FLANK STEPS USE THE COCO MODEL
 // Both Dead Flank and Live Flank use the same shared model session.
 if (
-  COCO_MODEL_CONFIG.url &&
+  COW_SERVER_CONFIG.enabled &&
   (step.id === "flank" || step.id === "flank_live")
 ) {
   await analyzeCocoCowFrame(step);
@@ -5138,147 +5206,161 @@ async function analyzeSecondaryFrame(step, cfg){
 }
 
 // ---------- COCO cow-presence pre-filter ----------
-let cocoSession = null;
-let cocoSessionLoading = false;
-let cocoLoadFailedAt = 0;
 
-async function loadCocoModel(){
-  if(!COCO_MODEL_CONFIG.url || cocoSession || cocoSessionLoading) return cocoSession;
-  if(cocoLoadFailedAt && (Date.now() - cocoLoadFailedAt) < MODEL_RETRY_COOLDOWN_MS) return null;
-  cocoSessionLoading = true;
-  camHintText.textContent = "Loading cow detector…";
-  try{
-    await window.__ortReady;
-    cocoSession = await ort.InferenceSession.create(COCO_MODEL_CONFIG.url, { executionProviders: ['wasm'] });
-    cocoLoadFailedAt = 0;
-  }catch(err){
-    console.error("Failed to load COCO cow-detector model:", err);
-    camHintText.textContent = "Cow detector failed to load — retrying shortly…";
-    cocoLoadFailedAt = Date.now();
-  }
-  cocoSessionLoading = false;
-  return cocoSession;
-}
+// ---------- SERVER-SIDE COW PRESENCE DETECTION ----------
 
-async function analyzeCocoCowFrame(step){
-  if(viewfinder.classList.contains('captured')) return;
-  if(cattleDetectBusy) return;
-  if(!video.videoWidth || !video.videoHeight) return;
+// Sends a compressed camera frame to EC2.
+// The model runs on the server, not in the mobile browser.
+
+async function analyzeCocoCowFrame(step) {
+  if (viewfinder.classList.contains('captured')) return;
+  if (cattleDetectBusy) return;
+  if (!video.videoWidth || !video.videoHeight) return;
+
   cattleDetectBusy = true;
-  try{
-    let session = cocoSession;
-    if(!session){ session = await loadCocoModel(); }
-    if(!session){ cattleDetectBusy = false; return; }
-    const cfg = COCO_MODEL_CONFIG;
-    const { canvas, scale, padX, padY } = letterboxVideo(video, cfg.inputSize);
-    const inputTensor = canvasToCHWTensor(canvas);
-    const feeds = {};
-    feeds[session.inputNames[0]] = inputTensor;
-    const results = await session.run(feeds);
-    const output = results[session.outputNames[0]];
-    const { boxes, scores } = decodeYoloOutput(output, scale, padX, padY, cfg.confThreshold, cfg.targetClassId);
-    const keep = nonMaxSuppression(boxes, scores, cfg.iouThreshold);
-    const frameArea = video.videoWidth * video.videoHeight;
-    let bestIdx = -1, bestScore = 0;
-    for(const idx of keep){
-      const [x1,y1,x2,y2] = boxes[idx];
-      const area = Math.max(0,x2-x1) * Math.max(0,y2-y1);
-      if(area/frameArea >= cfg.minAreaFraction && scores[idx] > bestScore){ bestScore = scores[idx]; bestIdx = idx; }
+
+  try {
+    // 1. Resize the preview frame to a maximum dimension of 1280px.
+    // Preserve aspect ratio to reduce upload size.
+
+    const originalWidth = video.videoWidth;
+    const originalHeight = video.videoHeight;
+
+    const resizeScale = Math.min(
+      1,
+      COW_SERVER_CONFIG.maxFrameDimension /
+        Math.max(originalWidth, originalHeight)
+    );
+
+    const canvas = document.createElement('canvas');
+
+    canvas.width = Math.max(1, Math.round(originalWidth * resizeScale));
+    canvas.height = Math.max(1, Math.round(originalHeight * resizeScale));
+
+    const ctx = canvas.getContext('2d');
+
+    ctx.drawImage(
+      video,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    // 2. Convert the frame to a compressed JPEG blob.
+
+    const blob = await new Promise(resolve => {
+      canvas.toBlob(
+        resolve,
+        'image/jpeg',
+        COW_SERVER_CONFIG.jpegQuality
+      );
+    });
+
+    if (!blob) {
+      throw new Error('Could not compress camera frame');
     }
-    if(bestIdx >= 0){
-      const [x1,y1,x2,y2] = boxes[bestIdx];
-      positionPartBox(x1,y1,x2,y2);
-      partBoxTag.textContent = `COW ✓ ${(bestScore*100).toFixed(0)}%`;
+
+    // 3. Send frame to the EC2 detection API.
+
+    const formData = new FormData();
+
+    formData.append('image', blob, 'cow_preview.jpg');
+
+    const response = await fetch('/api/detection/cow', {
+      method: 'POST',
+      body: formData,
+      credentials: 'same-origin'
+    });
+
+    // 4. Handle authentication and server errors.
+
+    if (response.status === 401) {
+      window.location.href = './login.html';
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `Server detection failed: HTTP ${response.status}`
+      );
+    }
+
+    const result = await response.json();
+
+    if (!result.ok) {
+      throw new Error('Invalid detection response');
+    }
+
+    // 5. Make sure the user is still on the same step.
+    // Avoid applying an old response after navigation.
+
+    if (
+      currentStep().id !== step.id ||
+      viewfinder.classList.contains('captured')
+    ) {
+      return;
+    }
+
+    // 6. Display the server's detection result.
+
+    if (result.detected && result.box) {
+
+      // Server coordinates are based on the resized image.
+      // Convert them back to original video coordinates.
+
+      const scaleX = originalWidth / canvas.width;
+      const scaleY = originalHeight / canvas.height;
+
+      const x1 = result.box.x1 * scaleX;
+      const y1 = result.box.y1 * scaleY;
+      const x2 = result.box.x2 * scaleX;
+      const y2 = result.box.y2 * scaleY;
+
+      positionPartBox(x1, y1, x2, y2);
+
+      partBoxTag.textContent =
+  	`COW ✓ ${(result.confidence * 100).toFixed(0)}%`;
       partBox.style.display = 'block';
+
       camHint.classList.add('ready');
-      camHintText.textContent = "Cow detected — align for " + step.label.toLowerCase();
+
+      camHintText.textContent =
+        'Cow detected — align for ' + step.label.toLowerCase();
+
     } else {
+
       partBox.style.display = 'none';
+
       camHint.classList.remove('ready');
+
       camHintText.textContent = step.hint;
     }
-  }catch(err){ console.error("COCO cow-detector inference error:", err); }
-  cattleDetectBusy = false;
-}
-(async () => {
-  try {
-    const resp = await fetch('/api/auth/me');
-    if (resp.status === 401) {
-      window.location.href = './login.html';
-    }
-    // any other non-ok status: don't redirect, just continue
+
   } catch (err) {
-    // Network/offline failure — NOT the same as "not logged in".
-    // Don't redirect; let the app keep working offline.
-    console.warn('Could not verify login (offline?) — continuing:', err);
-  }
-})();
-// ---------- Init ----------
-(async () => {
-  // TAB-LIFETIME CHECK, by request: restore on a refresh (same tab), but
-  // NOT after fully closing and reopening the tab. sessionStorage is the
-  // right tool for this specifically because -- unlike IndexedDB, which
-  // persists regardless -- the browser automatically clears sessionStorage
-  // the moment a tab actually closes, while keeping it intact across a
-  // same-tab refresh. That difference is exactly the signal needed here.
-  const isSameTabSession = sessionStorage.getItem('cattle_tab_active') === '1';
-  sessionStorage.setItem('cattle_tab_active', '1');
-  if(!isSameTabSession){
-    // Fresh tab (first-ever open, or reopened after being fully closed)
-    // -- don't restore old captures, and clear the stale IndexedDB
-    // session data now so it can't confuse a later refresh-restore.
-    // NEW -- Case Details used to ignore this same-tab-vs-fresh-tab rule
-    // entirely (it always loaded from localStorage regardless), which
-    // broke the deliberate "survives a refresh, not a real close" design
-    // above -- captures reset on a fresh tab, but details didn't,
-    // inconsistently. Cleared HERE, synchronously, BEFORE the await
-    // below -- a later <script> tag (cdLoad(), a separate block further
-    // down the file) can start running the moment this async IIFE hits
-    // its first await, so anything that needs to happen before that
-    // block reads localStorage has to complete before this line, not
-    // after it.
-    localStorage.removeItem('cattleClaimCaseDetails');
-    await clearSessionState();
-  }
 
-  const restored = isSameTabSession ? await restoreSessionState() : false;
-  if(restored){
-    // switchDomain() resets step/captures state, which we specifically
-    // don't want here -- update the mode-toggle UI directly instead to
-    // reflect the restored domain without disturbing anything else.
-    modeDeadBtn.classList.toggle('active', currentDomain === 'dead');
-    modeLiveBtn.classList.toggle('active', currentDomain === 'live');
-    brandSubtitle.textContent = currentDomain === 'dead'
-      ? "Dead Cattle — Guided Photo Capture"
-      : "Live Cattle — Guided Photo Capture";
-    selectStep(currentStepIdx); // also runs buildChips()/buildThumbs()/showCaptured() internally
-    recheckIncompleteCaptures(); // NEW -- see below: finishes any ELA/Tamper/Screenshot check that was killed mid-flight by the refresh
-  } else {
-    selectStep(0);
-  }
-  updateProgress();
+    console.error('Server-side cow detection error:', err);
 
-  // FIX: this used to be a separate, unsequenced call further down,
-  // racing against the restore work above. If the offline-queue retry
-  // finished FIRST (uploading successfully and removing itself from the
-  // queue) before `captures` had been repopulated by restoreSessionState(),
-  // the successful result had no in-memory capture object to attach to --
-  // it was silently dropped, leaving the stale pre-refresh "Queued"
-  // snapshot as the only thing ever saved. Running this only after the
-  // restore above has fully finished closes that race.
-  scheduleOfflineQueueRetries();
-  if(caseId){
-    updateDriveFolderButton();
-    refreshCaseDriveFolderLink();
-  }
-})();
+    // Fail closed: do not allow capture using an old detection result.
 
-// A refresh can happen WHILE the background ELA/Tamper Check/Screenshot
-// Check is still running for a just-captured photo -- that computation
-// lives only in the page's memory, so a refresh kills it mid-flight
-// before it's ever saved. Without this, a restored capture would show
-// "Not checked" forever, even though it was never actually skipped, just
-// interrupted. Re-runs the same check for anything that's missing it.
+    if (
+      currentStep().id === step.id &&
+      !viewfinder.classList.contains('captured')
+    ) {
+      partBox.style.display = 'none';
+      camHint.classList.remove('ready');
+
+      camHintText.textContent =
+        'Cow detection unavailable — checking server connection...';
+    }
+
+  } finally {
+
+    cattleDetectBusy = false;
+
+  }
+}
+
 async function recheckIncompleteCaptures(){
   for(const [key, cap] of Object.entries(captures)){
     if(cap.isVideo || cap.tamperVerdict || !cap.dataUrl) continue;

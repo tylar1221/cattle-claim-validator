@@ -39,7 +39,7 @@ app.add_exception_handler(
 # IMPORTANT:
 # limiter must already exist before auth.py imports it.
 
-from api import captures, cases, auth
+from api import captures, cases, auth, detection
 from services.db import init_db
 
 
@@ -59,7 +59,7 @@ async def startup():
 app.include_router(captures.router)
 app.include_router(cases.router)
 app.include_router(auth.router)
-
+app.include_router(detection.router)
 
 # ---------------------------------------------------------
 # STATIC FILES
