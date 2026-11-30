@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cattle Claim Validator — Guided Capture</title>
 
 <!-- PWA / offline support -->
@@ -396,6 +396,187 @@
     font-weight:700;font-size:14px;border:none;cursor:pointer;margin-top:6px;
   }
   .cd-status{text-align:center;font-size:12px;color:var(--muted);margin-top:8px;min-height:16px;}
+/* =====================================================================
+   MOBILE POLISH — paste this whole block at the very END of your existing
+   <style> ... </style> (just before the closing </style>), so it overrides
+   the older rules. No JavaScript changes needed.
+
+   ONE tiny HTML change as well (in <head>): replace the viewport meta with
+   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+   so notches / status bars never cover the header.
+   ===================================================================== */
+
+/* ---------- 1. Type system: one family, a clear scale, readable minimums ---------- */
+:root{
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fs-title: clamp(15px, 4.2vw, 18px);
+  --fs-body:  clamp(13px, 3.6vw, 14.5px);
+  --fs-small: clamp(12px, 3.3vw, 13px);
+  --fs-micro: 11px;                      /* never smaller than this */
+  --tap: 44px;                           /* minimum comfortable touch target */
+  font-family: var(--font);
+}
+body{
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* notch / home-bar safe areas */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+button, input{ font-family: inherit; }
+
+/* ---------- 2. Header: no more overlap between title and the two buttons ---------- */
+header{ padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
+.brand{
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px 10px;
+}
+.brand > div:not(.cow){ flex: 1 1 140px; min-width: 0; }   /* title block can shrink */
+.brand h1{
+  font-size: var(--fs-title); font-weight: 700; letter-spacing: -.01em; line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.brand p{
+  font-size: var(--fs-micro); font-weight: 600; letter-spacing: .04em; text-transform: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;
+}
+.case-details-btn{
+  margin-left: 0 !important;             /* cancels the inline margin on New Case */
+  min-height: 36px; padding: 6px 12px;
+  font-size: var(--fs-small); font-weight: 700;
+}
+/* the two header buttons sit together on the right; on narrow phones they
+   drop to their own row and share the width equally instead of colliding */
+@media (max-width: 400px){
+  .brand .case-details-btn{ flex: 1 1 0; justify-content: center; }
+}
+@media (min-width: 401px){
+  .brand .case-details-btn:first-of-type{ margin-left: auto !important; }
+}
+
+/* ---------- 3. Mode toggle, chips, side toggle ---------- */
+.mode-toggle{ padding: 8px 14px 0; }
+.mode-btn{ min-height: 40px; font-size: var(--fs-body); font-weight: 700; letter-spacing: .01em; }
+.progress-row{ padding: 0 14px; }
+.progress-count{ font-size: var(--fs-small); font-weight: 600; }
+.chip-scroll{ padding: 8px 14px 4px; scroll-padding: 0 14px; }
+.chip{ min-height: 34px; padding: 6px 13px; font-size: var(--fs-small); font-weight: 600; }
+.side-toggle{ padding: 2px 14px 8px; }
+.side-btn{ min-height: 36px; font-size: var(--fs-small); font-weight: 700; letter-spacing: .01em; }
+
+/* ---------- 4. Main area: photo keeps a sensible size on any screen height ---------- */
+main{ padding: 0 14px 8px; gap: 8px; }
+.viewfinder{ min-height: clamp(220px, 38dvh, 560px); }
+.req-note{
+  font-size: var(--fs-small); line-height: 1.4; max-height: none; overflow: visible;
+}
+@media (max-height: 680px){
+  .req-note{ display: none; }
+}
+
+/* ---------- 5. Overlays on the viewfinder: three things used to fight for the top edge ----------
+   Layout now:   [📍 GPS pill (left)] .............. [🔍 Quality debug (right)]
+                          [ camera hint, centered, second row ]
+                          [ REC timer, same second row ]                        */
+.gps-pill{
+  top: 10px; left: 10px; right: auto;
+  max-width: calc(100% - 130px);
+  font-size: var(--fs-micro); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#qualityDebugToggle{
+  top: 10px !important; right: 10px !important;
+  font-size: var(--fs-micro) !important; padding: 5px 10px !important;
+}
+.cam-hint{
+  top: 46px;
+  max-width: calc(100% - 24px);
+  font-size: var(--fs-small); font-weight: 600; line-height: 1.3;
+  padding: 7px 14px; text-align: center;
+}
+.rec-indicator{ top: 46px; font-size: var(--fs-small); }
+#qualityDebug{ top: 84px !important; font-size: 11px !important; }
+.guide-label{ font-size: var(--fs-small); letter-spacing: .08em; bottom: 12px; }
+.face-box .face-tag{ font-size: var(--fs-micro); }
+.meta-bar{ font-size: var(--fs-micro); }
+
+/* ---------- 6. Control row: 7 buttons never overlap or overflow now ----------
+   Sizes scale with the screen width; if a very narrow phone still can't fit
+   them (e.g. while recording, when Pause appears) the row wraps neatly
+   rather than overlapping.                                                */
+.controls{
+  flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: 8px clamp(6px, 2.4vw, 14px);
+  padding: 2px 0;
+}
+.btn-round{
+  width: clamp(34px, 9.6vw, 44px); height: clamp(34px, 9.6vw, 44px);
+  font-size: clamp(15px, 4.4vw, 18px); flex: 0 0 auto;
+}
+.zoom-btn{ font-size: clamp(20px, 6vw, 24px); }
+.shutter{ width: clamp(50px, 15vw, 62px); height: clamp(50px, 15vw, 62px); }
+
+/* zoom slider row */
+.zoom-control{ max-width: 340px; gap: 10px; }
+.zoom-control span{ font-size: var(--fs-micro); }
+.zoom-control .zoom-value{ font-size: var(--fs-small); font-weight: 700; }
+.zoom-control input[type="range"]{ min-width: 0; height: 28px; }   /* easier thumb target */
+
+/* ---------- 7. Details panel under the photo ---------- */
+.meta-panel{ font-size: var(--fs-small); line-height: 1.6; padding: 10px 12px; }
+.meta-panel .mp-row{ align-items: baseline; }
+.meta-panel .mp-val{ white-space: normal; overflow-wrap: anywhere; }   /* long values wrap instead of being cut off */
+.tamper-badge{ font-size: var(--fs-micro); padding: 3px 9px; white-space: normal; text-align: right; }
+.exif-flag-row, #mpTamperDetail, #mpClockDetail, #mpDupeDetail, #mpAiProvDetail{ font-size: var(--fs-micro) !important; line-height: 1.5; }
+#elaToggleBtn{ min-height: var(--tap); font-size: var(--fs-small); }
+.ela-slider-row label{ font-size: var(--fs-small); }
+
+/* ---------- 8. Thumbnails: larger, with labels you can actually read ---------- */
+.thumb-strip{ gap: 8px; padding: 8px 14px; }
+.thumb{ width: 56px; height: 56px; border-radius: 10px; }
+.thumb .tag{ font-size: 9.5px; padding: 2px 1px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- 9. Download button ---------- */
+.export-wrap{ padding: 8px 14px calc(10px + env(safe-area-inset-bottom)); }
+.export-btn{ min-height: 48px; font-size: var(--fs-body); font-weight: 700; border-radius: 12px; }
+
+/* ---------- 10. Popups ---------- */
+.app-alert-box p{ font-size: var(--fs-body); line-height: 1.5; }
+.app-alert-box button{ min-height: var(--tap); font-size: var(--fs-body); }
+.ref-lightbox-caption{ font-size: var(--fs-body); }
+
+/* ---------- 11. Case Details form ---------- */
+#caseDetailsPanel{
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));
+  font-family: var(--font);
+}
+.cd-header h2{ font-size: clamp(17px, 4.8vw, 20px); letter-spacing: -.01em; }
+.cd-close{ width: var(--tap); height: var(--tap); }
+.cd-section h3{ font-size: var(--fs-small); letter-spacing: .06em; }
+.cd-field label{ font-size: var(--fs-small); font-weight: 600; }
+.cd-field input{
+  font-size: 16px;                       /* 16px stops iPhones from zooming in when a field is tapped */
+  min-height: var(--tap); padding: 10px 12px;
+}
+.cd-row2{ gap: 10px; }
+@media (max-width: 340px){
+  .cd-row2{ grid-template-columns: 1fr; }   /* single column on very small phones */
+}
+.cd-save{ min-height: 48px; font-size: var(--fs-body); }
+.cd-status{ font-size: var(--fs-small); }
+
+/* ---------- 12. Wide screens / tablets: keep the phone-shaped layout, centered ---------- */
+@media (min-width: 640px){
+  body{ max-width: 480px; }
+}
+
+/* ---------- 13. Respect people who turn animations off ---------- */
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
 </style>
 </head>
 <body>
