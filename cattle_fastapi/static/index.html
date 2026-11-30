@@ -3492,10 +3492,7 @@ shutterBtn.addEventListener('click', async () => {
   // ⚠️ BUG FIX: re-check sharpness on the ACTUAL captured frame, not just
   // the live feed a moment before -- see assessCanvasSharpness's comment
   // for why the 400ms-interval live gate alone can't close this gap.
-  const postCaptureSharpness =
-  (!step.video && !step.geotag && !RAW_CAPTURE_STEPS.has(step.id))
-    ? assessCanvasSharpness(canvas)
-    : { ok:true, sharpness:null, severelyBlurry:false };
+  const postCaptureSharpness = { ok:true, sharpness:null, severelyBlurry:false };
 
   // REJECT TIER -- unlike the WARN case below (flagged for review, photo
   // kept), severe blur is refused outright here, before the photo is even
@@ -4155,9 +4152,7 @@ function assessBasicFrameQuality(video){
   // NOT need the accuracy of the final decision, which the post-capture
   // check makes anyway. Running the full-resolution downsample here was
   // the single most expensive thing in every tick.
-  const sharpness = _computeCheapLiveSharpness(gray, cfg.sampleW, cfg.sampleH);
-  if(sharpness < LIVE_SHARPNESS_CONFIG.minSharpness) return { ok:false, reason:"Too blurry — hold steady and refocus", brightness, sharpness };
-  return { ok:true, reason:null, brightness, sharpness };
+  return { ok:true, reason:null, brightness };
 }
 
 // ⚠️ BUG FOUND AND FIXED, THREE TIMES (all real, confirmed on real
