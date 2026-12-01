@@ -568,6 +568,28 @@ main{ padding: 0 14px 8px; gap: 8px; }
 @media (prefers-reduced-motion: reduce){
   *{ animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.processing-overlay{position:absolute;inset:0;z-index:30;display:none;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.6);color:#fff;
+  font-size:15px;font-weight:600;text-align:center;padding:20px;}
+.processing-overlay.show{display:flex;}
+.spinner{width:48px;height:48px;border-radius:50%;border:4px solid rgba(255,255,255,.25);
+  border-top-color:var(--accent);animation:spin .9s linear infinite !important;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.upload-pill{position:absolute;top:10px;right:10px;z-index:6;display:none;padding:5px 10px;
+  border-radius:99px;font-size:12px;font-weight:700;background:rgba(0,0,0,.65);color:#fff;}
+.viewfinder.captured .upload-pill.show{display:block;}
+.upload-pill.done{background:rgba(140,198,63,.9);color:#0e1509;}
+.app-toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:400;
+  background:#2b3324;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;
+  display:none;max-width:85%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.4);}
+.app-toast.show{display:block;}
+body:not(.debug) #qualityDebugToggle, body:not(.debug) #qualityDebug,
+body:not(.debug) #elaToggleBtn, body:not(.debug) #elaControls,
+body:not(.debug) #mpNormalizeRow, body:not(.debug) #mpTamperRow, body:not(.debug) #mpTamperDetail,
+body:not(.debug) #mpHashRow, body:not(.debug) #mpAiProvRow, body:not(.debug) #mpAiProvDetail,
+body:not(.debug) #mpExifFlags { display:none !important; }
+.export-wrap .export-btn + .export-btn.show{margin-top:8px;}
+#nextStepBtn{background:#2f3a26;color:#eef1ea;border:1px solid var(--accent);}
 </style>
 </head>
 <body>
@@ -647,6 +669,11 @@ main{ padding: 0 14px 8px; gap: 8px; }
         <div style="font-size:26px;">📷</div>
         <div>Camera access is needed to capture photos.<br>Please allow camera permission and reload.</div>
       </div>
+      <div class="processing-overlay" id="processingOverlay">
+      <div class="spinner"></div>
+      <div id="processingText">Processing photo…</div>
+    </div>
+    <div class="upload-pill" id="uploadPill"></div>
     </div>
 
     <p class="req-note" id="reqNote"></p>
@@ -782,11 +809,12 @@ main{ padding: 0 14px 8px; gap: 8px; }
     <div class="app-alert-box">
       <p id="appAlertText"></p>
       <button id="appAlertOk">OK</button>
+      <button id="appAlertCancel" style="display:none;margin-top:8px;background:transparent;border:1px solid var(--line);color:#eef1ea;">Cancel</button>
     </div>
   </div>
 
   <div class="thumb-strip" id="thumbStrip"></div>
-  <div class="export-wrap"><button class="export-btn" id="exportBtn">Download Claim Package</button></div>
+  <div class="export-wrap"><button class="export-btn" id="nextStepBtn"></button><button class="export-btn" id="exportBtn">Download Claim Package</button></div>
 
 <script>
 // =========================================================================
@@ -804,6 +832,7 @@ main{ padding: 0 14px 8px; gap: 8px; }
 // side -- keyed as "<stepId>_left" / "<stepId>_right" -- everything else
 // is keyed directly by step id.
 // =========================================================================
+if (new URLSearchParams(location.search).has('debug')) document.body.classList.add('debug');
 const REFERENCE_PHOTOS = {
   flank_left:        { url: "https://raw.githubusercontent.com/kshitij435/cattle/main/ref_flank_left.jpg", caption: "Flank (Left) — Dead" },
   flank_right:       { url: "https://raw.githubusercontent.com/kshitij435/cattle/main/ref_flank_right.jpg", caption: "Flank (Right) — Dead" },
@@ -1152,6 +1181,27 @@ const zoomValue = document.getElementById('zoomValue');
 const appAlertBackdrop = document.getElementById('appAlertBackdrop');
 const appAlertText     = document.getElementById('appAlertText');
 const appAlertOk       = document.getElementById('appAlertOk');
+
+const processingOverlay = document.getElementById('processingOverlay');
+const processingText    = document.getElementById('processingText');
+function showProcessing(msg){
+  processingText.textContent = msg || 'Processing photo…';
+  processingOverlay.classList.add('show');
+  shutterBtn.disabled = true; galleryBtn.disabled = true;
+}
+function hideProcessing(){
+  processingOverlay.classList.remove('show');
+  shutterBtn.disabled = false; galleryBtn.disabled = false;
+}
+function isProcessing(){ return processingOverlay.classList.contains('show'); }
+
+let toastTimer = null;
+function showToast(msg){
+  const t = document.getElementById('appToast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
 function showAppAlert(message){
   return new Promise((resolve) => {
     appAlertText.textContent = message;
@@ -1164,6 +1214,19 @@ function showAppAlert(message){
     appAlertOk.addEventListener('click', onOk);
   });
 }
+function showAppConfirm(message, okLabel){
+  return new Promise((resolve) => {
+    const cancelBtn = document.getElementById('appAlertCancel');
+    appAlertText.textContent = message;
+    appAlertOk.textContent = okLabel || 'Yes';
+    cancelBtn.style.display = 'block';
+    appAlertBackdrop.classList.add('show');
+    const done = (v) => { appAlertBackdrop.classList.remove('show'); cancelBtn.style.display = 'none';
+      appAlertOk.textContent = 'OK'; appAlertOk.onclick = null; cancelBtn.onclick = null; resolve(v); };
+    appAlertOk.onclick = () => done(true);
+    cancelBtn.onclick = () => done(false);
+  });
+}
 const fileInput     = document.getElementById('fileInput');
 const camError      = document.getElementById('camError');
 const progressFill  = document.getElementById('progressFill');
@@ -1173,6 +1236,17 @@ const metaBar       = document.getElementById('metaBar');
 const metaTime      = document.getElementById('metaTime');
 const metaGps       = document.getElementById('metaGps');
 const exportBtn     = document.getElementById('exportBtn');
+const nextStepBtn   = document.getElementById('nextStepBtn');
+function updateNextButton(){
+  const steps = allNavSteps(), step = currentStep();
+  if(!step || !stepIsDone(step)){ nextStepBtn.classList.remove('show'); return; }
+  let idx = steps.findIndex((s,i) => i > currentStepIdx && !stepIsDone(s));
+  if(idx === -1) idx = steps.findIndex(s => !stepIsDone(s));
+  if(idx === -1){ nextStepBtn.classList.remove('show'); return; }   // all done -> only Download shows
+  nextStepBtn.textContent = `Next: ${steps[idx].label} →`;
+  nextStepBtn.onclick = () => selectStep(idx);
+  nextStepBtn.classList.add('show');
+}
 const partBox       = document.getElementById('partBox');
 const partBox2      = document.getElementById('partBox2');
 const partBox2Tag   = document.getElementById('partBox2Tag');
@@ -1188,6 +1262,7 @@ function borderKeyFor(step){ return step.sided ? step.variants[stepSide[step.id]
 
 function switchDomain(domain){
   if(domain === currentDomain) return;
+  if(typeof isRecording !== 'undefined' && isRecording){ showToast('Stop the video first — tap the red button'); return; }
   currentDomain = domain;
   modeDeadBtn.classList.toggle('active', domain === 'dead');
   modeLiveBtn.classList.toggle('active', domain === 'live');
@@ -1208,7 +1283,8 @@ function buildChips(){
     const chip = document.createElement('div');
     const done = stepIsDone(s);
     chip.className = 'chip' + (idx===currentStepIdx ? ' active':'') + (done ? ' done':'');
-    chip.innerHTML = `<span class="dot"></span><span>${s.label}</span>`;
+    chip.innerHTML = `<span class="dot"></span><span>${idx+1}. ${s.label}${s.required ? '' : ' (optional)'}${done ? ' ✓' : ''}</span>`;
+    if(idx === currentStepIdx) setTimeout(() => chip.scrollIntoView({inline:'center', block:'nearest'}), 0);
     chip.addEventListener('click', () => selectStep(idx));
     chipScroll.appendChild(chip);
   });
@@ -1236,6 +1312,7 @@ function updateProgress(){
   progressFill.style.width = (done/req.length*100) + "%";
   progressCount.textContent = `${done} / ${req.length}`;
   exportBtn.classList.toggle('show', done === req.length);
+  updateNextButton();
 }
 
 function updateSideToggleUI(step){
@@ -1247,6 +1324,10 @@ function updateSideToggleUI(step){
 }
 
 function selectStep(idx){
+  if(typeof isRecording !== 'undefined' && isRecording && idx !== currentStepIdx){
+    showToast('Stop the video first — tap the red button');
+    return;
+  }
   currentStepIdx = idx;
   const step = currentStep();
 
@@ -1258,6 +1339,7 @@ function selectStep(idx){
   debugReset();
   updateSideToggleUI(step);
   updateRefButton(step);
+  galleryBtn.style.display = (step.video || step.geotag) ? 'none' : '';
  
   maskBoxKey = "";
   readyStreak = 0; isReady = false;
@@ -1287,6 +1369,7 @@ function selectStep(idx){
   if(cap){ showCaptured(cap); } else { showLive(); }
   buildChips();
   buildThumbs();
+  updateNextButton();
 }
 
 [["left",sideLeftBtn],["right",sideRightBtn]].forEach(([side, el]) => {
@@ -1518,6 +1601,7 @@ function showCaptured(cap){
   }
 }
 function showLive(){
+  renderUploadStatus(null);
   viewfinder.classList.remove('captured');
   shutterBtn.classList.remove('retake-mode');
   playbackVideo.pause();
@@ -2273,6 +2357,7 @@ async function sendTamperCheckUpdate(cap){
 
 
 async function uploadCaptureToBackend(cap, key){
+  if(captures[key] === cap && captureKey(currentStep()) === key) renderUploadStatus(cap);
   try{
     const cid = await ensureCase();
     if(!cid){
@@ -2463,7 +2548,17 @@ async function queueThisCaptureForRetry(cap, key){
 // existed in your original app (no backend to source them from); this is
 // purely additive to the metadata panel, nothing else is touched.
 // =========================================================================
+function renderUploadStatus(cap){
+  const pill = document.getElementById('uploadPill');
+  if(!cap){ pill.classList.remove('show'); return; }
+  pill.classList.add('show');
+  pill.classList.toggle('done', !!cap.backendResult);
+  pill.textContent = cap.backendResult ? '✅ Uploaded'
+                   : cap.queuedOffline ? '📶 Saved on phone — uploads when online'
+                   : '⏳ Uploading…';
+}
 function renderBackendIntegrityFields(cap){
+  renderUploadStatus(cap);
   const r = cap.backendResult;
   const clockRow = document.getElementById('mpClockRow');
   const clockBadge = document.getElementById('mpClockBadge');
@@ -2476,7 +2571,6 @@ function renderBackendIntegrityFields(cap){
   const exifRow = document.getElementById('mpExifRow');
   const exifBadge = document.getElementById('mpExifBadge');
   const exifFlagsEl = document.getElementById('mpExifFlags');
-
   if(!r){
     if(cap.queuedOffline && (cap.meta.source === 'camera' || cap.meta.source === 'geotag-generated' || cap.meta.source === 'gallery')){
       // Was captured fine, but couldn't reach the backend yet -- this is
@@ -2747,6 +2841,7 @@ async function setupCameraZoom(stream){
 
 
     zoomSlider.style.display = '';
+    document.getElementById('zoomControl').style.display = '';
 
     updateZoomUI();
 
@@ -2759,6 +2854,7 @@ async function setupCameraZoom(stream){
     currentZoom = 1;
 
     zoomSlider.style.display = 'none';
+    document.getElementById('zoomControl').style.display = 'none';
 
     zoomOutBtn.style.display = 'none';
 
@@ -3533,10 +3629,13 @@ async function startVideoRecording(step){
   mediaRecorder.ondataavailable = (e) => { if(e.data && e.data.size > 0) recordedChunks.push(e.data); };
 
   mediaRecorder.onstop = () => {
+    showProcessing('Saving video…');
+
     const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'video/webm' });
     const blobUrl = URL.createObjectURL(blob);
     const reader = new FileReader();
     reader.onload = () => {
+      hideProcessing();
       const cap = {
         isVideo: true,
         dataUrl: posterDataUrl,          // poster/thumbnail image
@@ -3552,6 +3651,7 @@ async function startVideoRecording(step){
       uploadCaptureToBackend(cap, captureKey(step)); // NEW -- fire-and-forget, doesn't block anything above
       saveSessionState(); // NEW -- persist so this survives a page refresh
     };
+    reader.onerror = () => { hideProcessing(); showAppAlert("Couldn't save the video — please record again."); };
     reader.readAsDataURL(blob);
 
     
@@ -3587,7 +3687,7 @@ async function startVideoRecording(step){
 }
 
 shutterBtn.addEventListener('click', async () => {
-  if(isGeneratingGeotag) return;
+  if(isGeneratingGeotag || isProcessing()) return;
   if(isRecording){
     if(mediaRecorder && mediaRecorder.state !== 'inactive'){
       mediaRecorder.stop();   // finalizes the clip — triggers onstop, which saves it
@@ -3597,6 +3697,7 @@ shutterBtn.addEventListener('click', async () => {
   const step = currentStep();
   const key = captureKey(step);
   if(captures[key]){
+    if(!(await showAppConfirm('Retake this photo? The current one will be removed.', 'Retake'))) return;
     if(captures[key].isVideo && captures[key].videoBlobUrl) URL.revokeObjectURL(captures[key].videoBlobUrl);
     delete captures[key];
     showLive();
@@ -3609,6 +3710,7 @@ shutterBtn.addEventListener('click', async () => {
   // fallback, pixel heuristic, and the face demo), so checking it here
   // gates capture consistently across all steps.
   if(!camHint.classList.contains('ready')){
+    showToast('Not ready yet — wait until the outline turns green, then tap');
     shutterBtn.classList.add('shake');
     setTimeout(() => shutterBtn.classList.remove('shake'), 400);
     return;
@@ -3622,6 +3724,7 @@ shutterBtn.addEventListener('click', async () => {
     if(!sourceCap) return;   // shouldn't happen -- camHint gates this already
     isGeneratingGeotag = true;
     camHintText.textContent = "Generating...";
+    showProcessing('Adding location to photo…');
     generateGeotagImage(sourceCap.dataUrl, sourceCap.meta)
       .then((geotaggedDataUrl) => {
         const cap = {
@@ -3652,8 +3755,8 @@ shutterBtn.addEventListener('click', async () => {
         console.error("Geotag generation failed:", err);
         await showAppAlert("Couldn't generate the geotagged image — try again.");
       })
-      .finally(() => { isGeneratingGeotag = false; });
-    return;
+      .finally(() => { isGeneratingGeotag = false; hideProcessing(); });
+     return;
   }
   const canvas = document.createElement('canvas');
   const vw = video.videoWidth || 720, vh = video.videoHeight || 960;
@@ -3703,7 +3806,14 @@ if(
 }
 // Verify the exact captured frame using the EC2 cow detector.
 if (step.id === 'flank' || step.id === 'flank_live') {
-  const cowCheck = await verifyCapturedCowPresence(canvas);
+  // Freeze the shot on screen so the user sees it WAS taken
+  frameImg.src = canvas.toDataURL('image/jpeg', 0.7);
+  frameImg.style.display = 'block';
+  viewfinder.classList.add('captured');
+  showProcessing('Checking photo… please hold still');
+  let cowCheck;
+  try { cowCheck = await verifyCapturedCowPresence(canvas); }
+  finally { hideProcessing(); }
 
   // Stop if the user has moved to another capture step.
   if (captureKey(currentStep()) !== key) return;
@@ -3897,7 +4007,7 @@ fileInput.addEventListener('change', async (e) => {
     fileInput.value = "";
     return;
   }
-
+  showProcessing('Reading photo…');
   // exifr works directly on the File object -- no separate ArrayBuffer
   // read needed first (the old hand-written parser required one; exifr
   // doesn't).
@@ -3929,7 +4039,9 @@ fileInput.addEventListener('change', async (e) => {
   const reader = new FileReader();
   reader.onload = (ev) => {
     const imgProbe = new Image();
+    imgProbe.onerror = async () => { hideProcessing(); await showAppAlert("Couldn't open this image — try another photo."); };
     imgProbe.onload = async () => {
+      hideProcessing();
       const cfg = CATTLE_MODEL_CONFIG[step.id];
       const needsValidation = cfg && cfg.url && !step.freeform && !step.video && !step.geotag && !step.demo;
 
@@ -5554,9 +5666,38 @@ ensureCase();       // NEW -- creates the backend case as soon as the app loads
 initGeolocation();
 startCamera();
 startDetection();
+// ---------- Startup: draw the first screen, check login, restore session ----------
+(async () => {
+  // Must run before the first `await`, because the Case Details script further down reads localStorage right away
+  const isSameTabSession = sessionStorage.getItem('cattle_tab_active') === '1';
+  sessionStorage.setItem('cattle_tab_active', '1');
+  if (!isSameTabSession) localStorage.removeItem('cattleClaimCaseDetails');
 
+  // Draw the steps immediately, so the screen is never blank
+  selectStep(0);
+  updateProgress();
+
+  try {
+    const resp = await fetch('/api/auth/me');
+    if (resp.status === 401) { window.location.href = './login.html'; return; }
+  } catch (err) { console.warn('Could not verify login (offline?) — continuing:', err); }
+
+  if (!isSameTabSession) await clearSessionState();
+  const restored = isSameTabSession ? await restoreSessionState() : false;
+  if (restored) {
+    modeDeadBtn.classList.toggle('active', currentDomain === 'dead');
+    modeLiveBtn.classList.toggle('active', currentDomain === 'live');
+    brandSubtitle.textContent = currentDomain === 'dead'
+      ? "Dead Cattle — Guided Photo Capture" : "Live Cattle — Guided Photo Capture";
+    selectStep(currentStepIdx);
+    updateProgress();
+    recheckIncompleteCaptures();
+  }
+  scheduleOfflineQueueRetries();   // offline uploads retry on their own again
+})();
 document.getElementById('newCaseBtn').addEventListener('click', async () => {
-  if(!confirm('Start a brand new case? This clears everything captured so far in this session (already-uploaded photos stay safely on the server either way).')) return;
+  if(!(await showAppConfirm('Start a new case? Photos from this case are already saved on the server.', 'Start new case'))) return;
+  localStorage.removeItem('cattleClaimCaseDetails');
   await clearSessionState();
   caseId = null;
   location.reload();
@@ -5823,5 +5964,6 @@ document.getElementById('newCaseBtn').addEventListener('click', async () => {
     });
   }
 </script>
+<div class="app-toast" id="appToast"></div>
 </body>
 </html>
