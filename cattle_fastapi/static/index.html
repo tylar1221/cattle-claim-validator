@@ -588,6 +588,141 @@ body:not(.debug) #elaToggleBtn, body:not(.debug) #elaControls,
 body:not(.debug) #mpNormalizeRow, body:not(.debug) #mpTamperRow, body:not(.debug) #mpTamperDetail,
 body:not(.debug) #mpHashRow, body:not(.debug) #mpAiProvRow, body:not(.debug) #mpAiProvDetail,
 body:not(.debug) #mpExifFlags { display:none !important; }
+/* =====================================================================
+   UI v2 -- one consistent look for phones.
+   Everything below overrides the older layered rules above it.
+   ===================================================================== */
+:root{ --pad:14px; --r-sm:10px; --r-md:14px; --h-btn:44px; }
+
+/* Header: title left, two equal buttons right */
+header{ padding: calc(8px + env(safe-area-inset-top)) var(--pad) 10px !important; }
+.brand{ display:flex !important; flex-wrap:nowrap !important; align-items:center; gap:10px !important; }
+.brand .cow{ font-size:24px; flex:0 0 auto; }
+.brand-text{ flex:1 1 auto; min-width:0; }
+.brand h1{ font-size:16px !important; line-height:1.2; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.brand p{ font-size:11.5px !important; margin:2px 0 0 !important; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hdr-actions{ display:flex; gap:8px; flex:0 0 auto; }
+.hdr-actions .case-details-btn{
+  margin:0 !important; flex:0 0 auto !important;
+  height:40px; min-height:40px; padding:0 12px; border-radius:var(--r-sm);
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  font-size:13px; font-weight:700; background:var(--panel); border:1px solid var(--line); color:#e7ebe0;
+}
+@media (max-width:359px){
+  .brand p{ display:none; }
+  .hdr-actions .case-details-btn{ padding:0 10px; }
+}
+
+/* Live / Dead -- a single segmented control, full width */
+.mode-toggle{
+  margin-top:10px; padding:4px !important; gap:4px !important;
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--r-md);
+}
+.mode-btn{
+  min-height:42px !important; border:none !important; border-radius:var(--r-sm) !important;
+  background:transparent !important; color:#c9d1bd !important; font-size:14px !important; font-weight:700 !important;
+}
+.mode-btn.active{ background:var(--accent) !important; color:#0e1509 !important; }
+
+/* Progress: same width as everything else */
+.progress-row{ padding:0 !important; margin-top:10px !important; }
+.progress-count{ font-size:12px !important; }
+
+/* Step chips -- clearly different from the toggles */
+.chip-scroll{ padding:10px var(--pad) 8px !important; gap:8px !important; }
+.chip{
+  min-height:36px !important; padding:0 14px !important; border-radius:99px !important;
+  font-size:13px !important; font-weight:600 !important;
+  background:transparent !important; border:1px solid var(--line) !important; color:#c9d1bd !important;
+}
+.chip .dot{ display:none !important; }
+.chip.done{ border-color:rgba(140,198,63,.65) !important; color:var(--accent) !important; }
+.chip.active{ background:#eef1ea !important; border-color:#eef1ea !important; color:#12160f !important; }
+
+/* Left / Right -- same segmented style as Live / Dead, same width */
+.side-toggle{
+  margin:0 var(--pad) 8px; padding:4px !important; gap:4px !important;
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--r-md);
+}
+.side-btn{
+  min-height:36px !important; border:none !important; border-radius:var(--r-sm) !important;
+  background:transparent !important; color:#c9d1bd !important; font-size:13px !important; font-weight:700 !important;
+  display:flex; align-items:center; justify-content:center;
+}
+.side-btn.active{ background:var(--accent) !important; color:#0e1509 !important; }
+
+/* Main area: camera first, then the buttons, then photo details.
+   Before, the details pushed the shutter/retake button off the screen. */
+main{ padding:0 var(--pad) 10px !important; gap:10px !important; }
+.viewfinder{ order:1; border-radius:var(--r-md) !important; min-height:clamp(240px, 44dvh, 600px) !important; }
+.controls{ order:2; }
+.zoom-control{ order:3; }
+.meta-panel{ order:4; border-radius:var(--r-md) !important; padding:12px 14px !important; }
+.req-note{ display:none !important; }            /* same text is already shown on the camera */
+.viewfinder.captured .guide-label{ display:none; } /* was overlapping the date/location text */
+
+/* Camera hint: compact pill near the top */
+.cam-hint{ top:52px !important; max-width:calc(100% - 28px) !important; font-size:13px !important; padding:7px 14px !important; }
+
+/* Control row: fixed slots so the shutter is always centred
+   and every round button is the same size */
+.controls{
+  display:grid !important; justify-content:center; align-items:center;
+  grid-template-columns: var(--h-btn) var(--h-btn) 70px var(--h-btn) var(--h-btn);
+  column-gap: clamp(10px, 4vw, 20px) !important; row-gap:0 !important; padding:4px 0 0 !important;
+}
+#switchBtn{ grid-column:1; } #refBtn{ grid-column:2; } #shutterBtn{ grid-column:3; }
+#galleryBtn{ grid-column:4; } #pauseBtn{ grid-column:5; }
+#zoomOutBtn, #zoomInBtn{ display:none !important; } /* the zoom slider below does the same job */
+.btn-round{
+  width:var(--h-btn) !important; height:var(--h-btn) !important; font-size:18px !important;
+  border-radius:50% !important; background:var(--panel) !important; border:1px solid var(--line) !important;
+}
+.ref-btn{ font-size:0 !important; border:2px solid var(--accent) !important; }
+.shutter{ width:70px !important; height:70px !important; justify-self:center; }
+
+/* Zoom: one slim row */
+.zoom-control{ max-width:300px !important; margin:0 auto !important; gap:10px !important; }
+#zoomOutLabel, #zoomInLabel{ display:none; }
+
+/* Photo strip: smaller, so the camera gets the space */
+.thumb-strip{ padding:8px var(--pad) !important; gap:8px !important; }
+.thumb{ width:48px !important; height:48px !important; border-radius:var(--r-sm) !important; }
+.thumb .tag{ font-size:8.5px !important; }
+
+/* Bottom buttons */
+.export-wrap{ padding:8px var(--pad) calc(10px + env(safe-area-inset-bottom)) !important; }
+.export-btn{ min-height:50px !important; border-radius:var(--r-md) !important; font-size:15px !important; }
+#nextStepBtn{ background:var(--accent) !important; color:#0e1509 !important; border:none !important; }
+
+/* Popups and Case Details use the same corner radius */
+.app-alert-box{ border-radius:var(--r-md) !important; }
+.app-alert-box button{ border-radius:var(--r-sm) !important; min-height:46px; }
+.cd-field input{ border-radius:var(--r-sm) !important; }
+.cd-save{ border-radius:var(--r-md) !important; min-height:50px; }
+.cd-close{ border-radius:50% !important; }
+
+/* ---- UI v2: space fixes for small phones ---- */
+.brand p{ display:none !important; }   /* the Live/Dead switch below already says this */
+.brand h1{ white-space:normal !important; font-size:15px !important; line-height:1.15 !important;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.hdr-actions .case-details-btn{ height:38px; min-height:38px; padding:0 11px; font-size:12.5px; }
+@media (max-width:374px){
+  .brand .cow{ display:none; }
+  .hdr-actions{ gap:6px; }
+  .hdr-actions .case-details-btn{ padding:0 9px; }
+}
+.mode-btn{ min-height:38px !important; }
+.progress-row{ margin-top:8px !important; }
+.progress-bar{ height:5px !important; }
+.chip-scroll{ padding:8px var(--pad) 6px !important; }
+.chip{ min-height:34px !important; }
+.side-btn{ min-height:34px !important; }
+/* camera box grows into whatever space is left, never pushing the buttons away */
+.viewfinder{ flex:1 1 auto !important; min-height:clamp(180px, 34dvh, 560px) !important; }
+/* the photo strip repeats the step chips; drop it on shorter screens to give the camera room */
+@media (max-height:820px){ .thumb-strip{ display:none !important; } }
+
 .export-wrap .export-btn + .export-btn.show{margin-top:8px;}
 #nextStepBtn{background:#2f3a26;color:#eef1ea;border:1px solid var(--accent);}
 </style>
@@ -597,17 +732,19 @@ body:not(.debug) #mpExifFlags { display:none !important; }
   <header>
     <div class="brand">
       <span class="cow">🐄</span>
-      <div>
+      <div class="brand-text">
         <h1>Cattle Claim Validator</h1>
         <p id="brandSubtitle">Live Cattle — Guided Photo Capture</p>
       </div>
-      <button class="case-details-btn" id="caseDetailsBtn">
-        <span id="caseDetailsBtnDot" class="cd-dot"></span>
-        Case Details
-      </button>
-      <button class="case-details-btn" id="newCaseBtn" style="margin-left:6px;">
-        🆕 New Case
-      </button>
+      <div class="hdr-actions">
+        <button class="case-details-btn" id="caseDetailsBtn" aria-label="Case details">
+          <span id="caseDetailsBtnDot" class="cd-dot"></span>
+          Details
+        </button>
+        <button class="case-details-btn" id="newCaseBtn" aria-label="Start a new case">
+          ＋ New
+        </button>
+      </div>
     </div>
 
     <div class="mode-toggle">
@@ -742,7 +879,7 @@ body:not(.debug) #mpExifFlags { display:none !important; }
     ⟳
   </button>
 <button class="btn-round ref-btn" id="refBtn" title="Reference photo">
-    <img id="refBtnThumb" alt="Reference">
+    <img id="refBtnThumb" alt="">
   </button>
   <button class="btn-round zoom-btn" id="zoomOutBtn" title="Zoom out">
     −
