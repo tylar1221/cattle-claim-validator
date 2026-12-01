@@ -5054,7 +5054,7 @@ function analyzeFrame(){
 
 function debugReset(){ /* placeholder retained for structural parity with earlier builds */ }
 
-// ⚡ PERFORMANCE: was 280ms (~3.6 checks/sec). Bumped to 400ms (~2.5/sec) --
+// ⚡ PERFORMANCE: was 280ms (~3.6 checks/sec). Bumped to 1000ms (~1/sec) --
 // still fast enough that the green "ready" state feels responsive, but
 // meaningfully eases the sustained background CPU load from continuously
 // running real AI inference throughout the whole live-camera session,
@@ -5062,8 +5062,8 @@ function debugReset(){ /* placeholder retained for structural parity with earlie
 // reported alongside the black-screen issue.
 // ---- Step 3: adaptive interval, driven by Step 1's own measurements ----
 const ADAPTIVE_TICK_CONFIG = {
-  baseInterval: 400,      // floor -- never go faster than this
-  maxInterval: 1200,      // ceiling -- never go slower than this, so "ready" still feels responsive
+  baseInterval: 1000,      // floor -- never go faster than this
+  maxInterval: 2000,      // ceiling -- never go slower than this, so "ready" still feels responsive
   targetBusyRatio: 0.5,   // aim to keep the tick doing work ~50% of the time, idle the other ~50%
 };
 function currentAdaptiveInterval(){
